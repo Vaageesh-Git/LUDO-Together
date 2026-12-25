@@ -35,6 +35,7 @@ let localGameId=0, lastRollKey='', diceTimer=0, diceDeadline=0, diceResult=0;
 let clockOffset=0, localTurnTimer=0;
 let pendingMove=null, pollInFlight=false;
 let presenceInFlight=false, noticeTimer=0;
+let boardPerspective=null;
 function myColor() {
  return room?localStorage.getItem('ludo-player:'+room.id):null;
 }
@@ -74,6 +75,9 @@ const credit='<p class="credit">Made by Vaageesh</p>';
 function star(x,y,fill='#837454') {
  let pts=Array.from({length:10},(_,i)=>{let a=-Math.PI/2+i*Math.PI/5,r=i%2?1.25:2.9;return (x+Math.cos(a)*r)+','+(y+Math.sin(a)*r);}).join(' ');
  return '<polygon points="'+pts+'" fill="'+fill+'"/>';
+}
+function boardViewColor() {
+ return mode==='local'||mode==='room'?boardPerspective:null;
 }
 function renderBoard() {
  let g=mode==='local'?local:mode==='room'?(pendingMove?.game||room?.game):null;
@@ -115,7 +119,10 @@ function renderBoard() {
   if(p.active) s+='<circle r="6.2" fill="transparent" pointer-events="all"/><circle r="5.2" fill="none" stroke="#fff" stroke-width="1.6"/><circle r="5.2" fill="none" stroke="#174f45" stroke-width=".65"/>';
   s+='<ellipse cy="2.3" rx="3.6" ry="1.6" fill="#4e3526" opacity=".28"/><circle cy=".7" r="3.55" fill="'+palette[p.c]+'" stroke="#604c38" stroke-width=".45"/><circle cy="-.7" r="3.05" fill="url(#p'+p.c+')" stroke="#604c38" stroke-width=".4"/></g>';
  });
- board.innerHTML=s;
+ const viewColor=boardViewColor();
+ const angle=[-90,180,90,0][viewColor]??0;
+ board.innerHTML='<g transform="rotate('+angle+' 75 75)">'+s+'</g>';
+ board.setAttribute('aria-label',viewColor===null?'Ludo game board':'Ludo board, '+COLORS[viewColor]+' home at bottom left');
  updateMotion(board,mode==='local'?'local-'+localGameId:mode==='room'&&room?.game?'room-'+room.id:'preview',targets);
  $('#boardStatus').textContent=g?(g.status!=='playing'?'Game complete':g.players[g.turn].name+'’s turn'):mode==='room'?'Room lobby':'Board ready';
  document.body.classList.toggle('playing',!!g);
@@ -126,7 +133,7 @@ function showError() {
 }
 function home() {
  clearTimeout(localTurnTimer);
- pendingMove=null;
+ pendingMove=null;boardPerspective=null;
  mode='home';room=null;local=null;secret='';error='';inviteCode=''; if(source){source.close();source=null;}
  connectionStatus(true);
  history.replaceState({},'',pageQuery());
@@ -202,6 +209,7 @@ function joinRoom(code){run(async()=>{
 function enter(out) {
  setRoom(out.room);secret=out.secret;mode='room';error='';inviteCode='';
  const seat=out.color;
+ boardPerspective=seat;
  rememberRoom(room.id,secret,seat);
  if(seat===0)localStorage.setItem('ludo-host:'+room.id,'yes');
  history.replaceState({},'',pageQuery(room.id));
@@ -209,7 +217,7 @@ function enter(out) {
 }
 async function restoreRoom(id,token) {
  const out=await request('/rooms/'+id+'/presence',{secret:token,restore:true});
- secret=token;mode='room';inviteCode='';setRoom(out.room);
+ secret=token;mode='room';inviteCode='';boardPerspective=out.color;setRoom(out.room);
  rememberRoom(id,token,out.color);
  if(!savedName) {
   savedName=out.room.players.find(p=>p.color===out.color)?.name||'';
@@ -417,7 +425,7 @@ function setupPanel(){
  const names=()=>{const prev=Array.from(panel.querySelectorAll('.playerName')).map(x=>x.value);
  $('#names').innerHTML=Array.from({length:Number($('#count').value)},(_,i)=>'<div class="player-field"><label class="field" for="pn'+i+'">Player '+(i+1)+'</label><input class="playerName" id="pn'+i+'" maxlength="24" value="'+esc(prev[i]??(i===0&&savedName?savedName:'Player '+(i+1)))+'" required></div>').join('');};
  names();$('#count').onchange=names;
- $('#setupForm').onsubmit=e=>{e.preventDefault();local=newGame(Array.from(panel.querySelectorAll('.playerName')).map(x=>({name:x.value.trim()||'Player'})));localGameId++;mode='local';render();};
+ $('#setupForm').onsubmit=e=>{e.preventDefault();local=newGame(Array.from(panel.querySelectorAll('.playerName')).map(x=>({name:x.value.trim()||'Player'})));boardPerspective=local.players[0].color;localGameId++;mode='local';render();};
  $('#leave').onclick=home;
 }
 function developmentConsole() {

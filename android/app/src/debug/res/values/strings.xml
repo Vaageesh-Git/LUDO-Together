@@ -1,3 +1,3 @@
 <resources>
-    <string name="server_url" translatable="false">http://192.168.29.12:3000</string>
+    <string name="server_url" translatable="false">https://ludo-together-i9ik.onrender.com</string>
 </resources>
