@@ -5,10 +5,12 @@ import WebKit
 struct LudoTogetherApp: App {
     @State private var failed = false
     @State private var attempt = 0
+    @State private var incomingRoom: String?
+    @State private var linkRevision = 0
     var body: some Scene {
         WindowGroup {
             ZStack {
-                GameWebView(failed: $failed).id(attempt)
+                GameWebView(failed: $failed, incomingRoom: incomingRoom, linkRevision: linkRevision).id(attempt)
                     .ignoresSafeArea(edges: .bottom)
                 if failed {
                     Color(red: 0.97, green: 0.96, blue: 0.92).ignoresSafeArea()
@@ -21,17 +23,33 @@ struct LudoTogetherApp: App {
                     }.padding()
                 }
             }
+            .onOpenURL { url in
+                guard url.scheme == "ludotogether", url.host == "join",
+                      let room = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "room" })?.value,
+                      room.range(of: "^[a-f0-9]{10}$", options: .regularExpression) != nil else { return }
+                incomingRoom = room
+                linkRevision += 1
+                failed = false
+            }
         }
     }
 }
 
 struct GameWebView: UIViewRepresentable {
     @Binding var failed: Bool
+    var incomingRoom: String?
+    var linkRevision: Int
     private var server: URL {
         let value = Bundle.main.object(forInfoDictionaryKey: "LudoServerURL") as? String
         return URL(string: value ?? "http://localhost:3000")!
     }
-    func makeCoordinator() -> Coordinator { Coordinator(server: server, failed: $failed) }
+    private var destination: URL {
+        guard let room = incomingRoom, var parts = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return server }
+        parts.path = "/"
+        parts.queryItems = [URLQueryItem(name: "room", value: room)]
+        return parts.url ?? server
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(server: server, failed: $failed, revision: linkRevision) }
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "share")
@@ -39,15 +57,25 @@ struct GameWebView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.scrollView.contentInsetAdjustmentBehavior = .automatic
         context.coordinator.web = web
-        web.load(URLRequest(url: server))
+        web.load(URLRequest(url: destination))
         return web
     }
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if context.coordinator.revision != linkRevision {
+            context.coordinator.revision = linkRevision
+            webView.load(URLRequest(url: destination))
+        }
+    }
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let server: URL
         var failed: Binding<Bool>
+        var revision: Int
         weak var web: WKWebView?
-        init(server: URL, failed: Binding<Bool>) { self.server = server; self.failed = failed }
+        init(server: URL, failed: Binding<Bool>, revision: Int) {
+            self.server = server
+            self.failed = failed
+            self.revision = revision
+        }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             if (error as NSError).code != NSURLErrorCancelled { failed.wrappedValue = true }
         }
@@ -62,9 +90,11 @@ struct GameWebView: UIViewRepresentable {
         }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let value = message.body as? String,
-                  let url = URL(string: value), url.host == server.host,
+                  let url = URL(string: value), url.scheme == "ludotogether", url.host == "join",
+                  let room = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "room" })?.value,
+                  room.range(of: "^[a-f0-9]{10}$", options: .regularExpression) != nil,
                   let web = web, let controller = web.window?.rootViewController else { return }
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            let sheet = UIActivityViewController(activityItems: ["Join our Ludo game: \(value)\nRoom code: \(room)"], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = web
             sheet.popoverPresentationController?.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.midY, width: 1, height: 1)
             controller.present(sheet, animated: true)

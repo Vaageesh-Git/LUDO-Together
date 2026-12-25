@@ -31,7 +31,8 @@ export function position(color, progress, piece) {
   return TRACK[(color*13+progress)%52].map(v=>v+0.5);
 }
 export function newGame(players) {
-  return {players:players.map((p,i)=>({name:p.name,color:p.color??i,pieces:[-1,-1,-1,-1]})),
+  const seats=[0,2,1,3];
+  return {players:players.map((p,i)=>({name:p.name,color:p.color??seats[i],pieces:[-1,-1,-1,-1]})),
     turn:0, phase:'roll', die:null, rollCount:0, legal:[], status:'playing', message:'Roll the die to begin.', winner:null, deadline:Date.now()+TURN_MS};
 }
 export function removePlayer(game,color) {

@@ -66,9 +66,11 @@ function connectionStatus(connected) {
 }
 function setRoom(r) {
  if(room?.id===r.id && room.revision>r.revision)return;
+ const started=room?.id===r.id&&!room.game&&!!r.game;
  if(pendingMove&&pendingMove.roomId===r.id&&r.revision>pendingMove.revision)pendingMove=null;
  room=r;clockOffset=Date.now()-r.serverNow;
  connectionStatus(true);
+ if(started)queueMicrotask(sendPresence);
 }
 if(inviteCode && !/^[a-f0-9]{10}$/.test(inviteCode)) inviteCode='';
 const credit='<p class="credit">Made by Vaageesh</p>';
@@ -243,7 +245,14 @@ async function sendPresence() {
   const response=await fetch(api+'/api/rooms/'+id+'/presence',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:currentSecret}),cache:'no-store',signal:controller.signal
   });
-  if(response.ok&&mode==='room'&&room?.id===id)connectionStatus(true);
+  if(response.ok&&mode==='room'&&room?.id===id&&secret===currentSecret) {
+   const data=await response.json();
+   connectionStatus(true);
+   if(Number.isInteger(data.color)&&myColor()!==String(data.color)) {
+    localStorage.setItem('ludo-player:'+id,String(data.color));
+    boardPerspective=data.color;render();
+   }
+  }
   if((response.status===410||response.status===404)&&mode==='room'&&room?.id===id&&secret===currentSecret) {
    forgetRoom(id);home();error='You have left the room or disconnected for too long.';showError();
   }
@@ -284,6 +293,8 @@ async function pollRoom() {
  } catch {if(mode==='room'&&room?.id===id)connectionStatus(false);} finally {clearTimeout(timeout);pollInFlight=false;}
 }
 function inviteUrl(){
+ if(window.LudoNative||window.webkit?.messageHandlers?.share)
+  return 'ludotogether://join?room='+room.id;
  const base=(window.LUDO_SERVER||location.origin).replace(/\/$/,'');
  return base+'/?room='+room.id;
 }

@@ -96,7 +96,10 @@ const server=http.createServer(async(req,res)=>{
         const b=await body(req), name=cleanName(b.name);
         if(!name) throw Error('Please enter your name.');
         if(r.game||r.members.length>=4) throw Error('This room is full or already playing.');
-        const secret=token(), color=[0,1,2,3].find(c=>!r.members.some(m=>m.color===c));
+        const secret=token();
+        const available=[0,1,2,3].filter(c=>!r.members.some(m=>m.color===c));
+        const color=r.members.length===1?(r.members[0].color+2)%4:
+          available[randomInt(available.length)];
         r.members.push({name,secret,color,lastSeen:Date.now()});r.lastActivity=Date.now();publish(r);
         return reply(res,200,{room:view(r),secret,color});
       }
@@ -104,7 +107,7 @@ const server=http.createServer(async(req,res)=>{
         const b=await body(req), member=r.members.find(m=>m.secret===b.secret);
         if(!member)return reply(res,410,{error:'You are no longer in this room.'});
         member.lastSeen=Date.now();
-        return reply(res,200,b.restore?{room:view(r),color:member.color}:{ok:true});
+        return reply(res,200,b.restore?{room:view(r),color:member.color}:{ok:true,color:member.color});
       }
       if(op==='action'&&req.method==='POST') {
         const b=await body(req), index=r.members.findIndex(m=>m.secret===b.secret);
@@ -122,6 +125,10 @@ const server=http.createServer(async(req,res)=>{
           r.devWeights=[...b.weights];
         } else if(b.action==='start') {
           if(member.color!==r.hostColor||r.game||r.members.length<2) throw Error('The host can start when at least two people join.');
+          if(r.members.length===2) {
+            r.members[1].color=(r.members[0].color+2)%4;
+            r.hostColor=r.members.find(m=>m.secret===b.secret).color;
+          }
           r.game=newGame(r.members);
         } else {
           if(!r.game||r.game.status!=='playing'||r.game.players[r.game.turn].color!==member.color) throw Error('Please wait for your turn.');

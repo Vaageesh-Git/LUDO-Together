@@ -66,9 +66,11 @@ Open the `android` folder in Android Studio. Install the Android SDK 35 and use 
 
 The iOS app uses SwiftUI and WKWebView. The Android app uses Java and Android WebView. Both load the responsive HTML, CSS and JavaScript game and provide the device share sheet. The project does not use React Native. Configure the public URL before making release builds. The configuration command updates both native projects.
 
+The installed apps share `ludotogether://join?room=...` invitations. Tapping one in a compatible messaging app opens Ludo Together. Some messaging apps do not make custom links clickable. In that case, enter the room code in the app. Browser invitations use the website URL.
+
 ## Game rules
 
-Roll a 6 to bring a piece out. Choose a highlighted piece or its large move button. Landing on an opponent sends it back unless the square is safe. Rolling a 6, capturing, or reaching home gives another roll. An exact roll is needed to reach home. The first player to bring all four pieces home wins.
+Roll a 6 to bring a piece out. Tap a highlighted piece on the board. Landing on an opponent sends it back unless the square is safe. Rolling a 6, capturing, or reaching home gives another roll. An exact roll is needed to reach home. The first player to bring all four pieces home wins.
 
 The game supports two to four players. Each player has 20 seconds to roll and 20 seconds to move after rolling. If time runs out, the turn passes automatically. Pass and play uses the same timer without an online room. After the web app has been opened over HTTPS, its installed web version can also load its saved app shell offline.
 

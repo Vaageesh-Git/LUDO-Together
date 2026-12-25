@@ -18,9 +18,18 @@ public class MainActivity extends Activity {
     private WebView web;
     private LinearLayout offline;
     private Uri server;
+    private Uri launchUrl;
+    private Uri gameUrl(Intent intent) {
+        Uri link = intent == null ? null : intent.getData();
+        if (link == null || !"ludotogether".equals(link.getScheme()) || !"join".equals(link.getHost())) return server;
+        String room = link.getQueryParameter("room");
+        if (room == null || !room.matches("[a-f0-9]{10}")) return server;
+        return server.buildUpon().path("/").clearQuery().appendQueryParameter("room", room).build();
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         server = Uri.parse(getString(R.string.server_url));
+        launchUrl = gameUrl(getIntent());
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         web = new WebView(this);
@@ -55,13 +64,23 @@ public class MainActivity extends Activity {
         retry.setOnClickListener(v -> {
             offline.setVisibility(View.GONE);
             web.setVisibility(View.VISIBLE);
-            web.loadUrl(server.toString());
+            web.loadUrl(launchUrl.toString());
         });
         offline.addView(retry);
         offline.setVisibility(View.GONE);
         root.addView(offline);
         setContentView(root);
-        web.loadUrl(server.toString());
+        web.loadUrl(launchUrl.toString());
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        launchUrl = gameUrl(intent);
+        if (web != null) {
+            offline.setVisibility(View.GONE);
+            web.setVisibility(View.VISIBLE);
+            web.loadUrl(launchUrl.toString());
+        }
     }
     private boolean sameServer(Uri u) {
         return java.util.Objects.equals(server.getScheme(), u.getScheme())
@@ -71,11 +90,13 @@ public class MainActivity extends Activity {
     public class ShareBridge {
         @JavascriptInterface public void share(String value) {
             Uri uri = Uri.parse(value);
-            if (!sameServer(uri)) return;
+            if (!"ludotogether".equals(uri.getScheme()) || !"join".equals(uri.getHost())) return;
+            String room = uri.getQueryParameter("room");
+            if (room == null || !room.matches("[a-f0-9]{10}")) return;
             runOnUiThread(() -> {
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType("text/plain");
-                send.putExtra(Intent.EXTRA_TEXT, "Join our Ludo game: " + value);
+                send.putExtra(Intent.EXTRA_TEXT, "Join our Ludo game: " + value + "\nRoom code: " + room);
                 startActivity(Intent.createChooser(send, "Share invite"));
             });
         }
