@@ -1,0 +1,1 @@
+window.LUDO_SERVER = '';

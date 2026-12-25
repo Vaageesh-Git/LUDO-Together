@@ -1,0 +1,12 @@
+{
+  "name": "ludo-together",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "native:configure": "node scripts/configure-native.js",
+    "dev": "node scripts/dev.js",
+    "android:local": "node scripts/configure-android-local.js"
+  }
+}
