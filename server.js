@@ -66,6 +66,10 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(req.method==='OPTIONS') {res.writeHead(204);res.end();return;}
   try {
+    if(url.pathname==='/health'&&(req.method==='GET'||req.method==='HEAD')) {
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+      res.end(req.method==='HEAD'?undefined:JSON.stringify({status:'ok'}));return;
+    }
     if(url.pathname==='/config.js'&&req.method==='GET') {
       res.writeHead(200,{'Content-Type':types['.js'],'Cache-Control':'no-store'});
       res.end('window.LUDO_SERVER = '+JSON.stringify(process.env.PUBLIC_URL||'')+'; window.LUDO_DEV = '+devMode+';');return;
