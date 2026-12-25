@@ -1,4 +1,4 @@
-const CACHE='ludo-together-v2';
+const CACHE='ludo-together-v3';
 const SHELL=['/','/style.css','/app.js','/game.js','/dice.js','/motion.js','/config.js','/icon.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));

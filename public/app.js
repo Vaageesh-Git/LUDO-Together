@@ -1,4 +1,4 @@
-import {COLORS,TRACK,LANES,YARDS,position,newGame,roll,move} from './game.js';
+import {COLORS,TRACK,LANES,YARDS,TURN_MS,position,newGame,roll,move,skipTurn} from './game.js';
 import {FAIR_WEIGHTS,validWeights,pickWeighted,uniformDraw} from './dice.js';
 import {updateMotion} from './motion.js';
 const $=s=>document.querySelector(s);
@@ -18,6 +18,11 @@ const icon=(name)=> {
 let mode='home', room=null, secret='', local=null, source=null, busy=false, error='', inviteCode=new URLSearchParams(location.search).get('room')||'', savedName='';
 let localWeights=[...FAIR_WEIGHTS], devDraft=null, devContext='', devOpen=false;
 let localGameId=0, lastRollKey='', diceTimer=0, diceDeadline=0, diceResult=0;
+let clockOffset=0, localTurnTimer=0;
+function setRoom(r) {
+ if(room?.id===r.id && room.revision>r.revision)return;
+ room=r;clockOffset=Date.now()-r.serverNow;
+}
 if(inviteCode && !/^[a-f0-9]{10}$/.test(inviteCode)) inviteCode='';
 const credit='<p class="credit">Made by Vaageesh</p>';
 function star(x,y,fill='#837454') {
@@ -73,6 +78,7 @@ function showError() {
  const el=$('#error');if(el){el.textContent=error;el.hidden=!error;}
 }
 function home() {
+ clearTimeout(localTurnTimer);
  mode='home';room=null;local=null;secret='';error=''; if(source){source.close();source=null;}
  history.replaceState({},'',location.pathname);
  render();
@@ -113,7 +119,7 @@ function joinRoom(code){run(async()=>{
  const stored=sessionStorage.getItem('ludo:'+code);
  if(stored){
   const out=await request('/rooms/'+code);
-  room=out.room;secret=stored;mode='room';inviteCode='';
+  setRoom(out.room);secret=stored;mode='room';inviteCode='';
   history.replaceState({},'',location.pathname+'?room='+code);
   connect();render();return;
  }
@@ -122,7 +128,7 @@ function joinRoom(code){run(async()=>{
  const out=await request('/rooms/'+code+'/join',{name:savedName});enter(out);
 });}
 function enter(out) {
- room=out.room;secret=out.secret;mode='room';error='';inviteCode='';
+ setRoom(out.room);secret=out.secret;mode='room';error='';inviteCode='';
  const seat=room.players.length-1;
  sessionStorage.setItem('ludo-player:'+room.id,String(seat));
  if(seat===0)sessionStorage.setItem('ludo-host:'+room.id,'yes');
@@ -133,7 +139,7 @@ function enter(out) {
 function connect(){
  if(source)source.close();
  source=new EventSource(api+'/api/rooms/'+room.id+'/events');
- source.onmessage=e=>{const r=JSON.parse(e.data);const changed=JSON.stringify(room)!==JSON.stringify(r);room=r;if(changed)render();};
+ source.onmessage=e=>{const r=JSON.parse(e.data);const changed=room?.id!==r.id||room.revision!==r.revision;setRoom(r);if(changed&&room===r)render();};
  source.onerror=()=>{const el=$('#connection');if(el)el.textContent='Reconnecting to the room…';};
  source.onopen=()=>{const el=$('#connection');if(el)el.textContent='Connected to room';};
 }
@@ -167,19 +173,26 @@ function roomPanel(){
 async function action(a,piece){
  if(mode==='local'){
   try{
+   if(expireLocalTurn())return;
    if(a==='roll')roll(local,pickWeighted(localWeights,uniformDraw));
    if(a==='move')move(local,piece);
    error='';render();
   }catch(e){error=e.message;showError();}
   return;
  }
- run(async()=>{const out=await request('/rooms/'+room.id+'/action',{secret,action:a,piece});room=out.room;render();});
+ run(async()=>{const out=await request('/rooms/'+room.id+'/action',{secret,action:a,piece});setRoom(out.room);render();});
 }
 function dieFace(n){
  const dots={1:[[12,12]],2:[[6,6],[18,18]],3:[[6,6],[12,12],[18,18]],4:[[6,6],[18,6],[6,18],[18,18]],5:[[6,6],[18,6],[12,12],[6,18],[18,18]],6:[[6,5],[18,5],[6,12],[18,12],[6,19],[18,19]]};
  return '<svg viewBox="0 0 24 24" aria-label="Die: '+(n||'ready')+'">'+(dots[n||1]).map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.2" fill="currentColor"/>').join('')+'</svg>';
 }
-function die(n){return '<div class="die">'+dieFace(n)+'</div>';}
+function die(n, timed){
+ const face='<div class="die">'+dieFace(n)+'</div>';
+ if(!timed)return face;
+ return '<div class="die-clock"><div class="die-ring"><svg viewBox="0 0 100 100" aria-hidden="true">'+
+  '<circle class="ring-track" cx="50" cy="50" r="46"/><circle class="ring-progress" cx="50" cy="50" r="46" pathLength="100"/></svg>'+
+  face+'</div><div class="clock-label" aria-live="off"><span id="secondsLeft">20</span> seconds left</div></div>';
+}
 function animateDie(g) {
  const key=(mode==='local'?'local-'+localGameId:'room-'+room.id)+'-'+(g.rollCount||0);
  if(key===lastRollKey)return;
@@ -200,12 +213,40 @@ function animateDie(g) {
  };
  update();diceTimer=setInterval(update,75);
 }
+function currentDeadline() {
+ const game=mode==='local'?local:room?.game;
+ if(!game||game.status!=='playing')return null;
+ return mode==='local'?game.deadline:game.deadline+clockOffset;
+}
+function expireLocalTurn() {
+ if(mode!=='local'||local?.status!=='playing'||Date.now()<local.deadline)return false;
+ skipTurn(local);render();return true;
+}
+function syncTurnClock() {
+ clearTimeout(localTurnTimer);
+ if(mode==='local'&&local?.status==='playing') {
+  const delay=local.deadline-Date.now();
+  localTurnTimer=setTimeout(()=>{
+   if(!expireLocalTurn())syncTurnClock();
+  },Math.max(1,delay));
+ }
+ updateClock();
+}
+function updateClock() {
+ const game=mode==='local'?local:room?.game;
+ const deadline=currentDeadline(), ring=$('.ring-progress'), label=$('#secondsLeft');
+ if(!game||game.status!=='playing'||deadline===null||!ring||!label)return;
+ const remaining=Math.max(0,deadline-Date.now());
+ ring.style.strokeDashoffset=String(100*(1-Math.min(1,remaining/TURN_MS)));
+ ring.classList.toggle('urgent',remaining<=5000);
+ label.textContent=String(Math.ceil(remaining/1000));
+}
 function gamePanel(g){
  const current=g.players[g.turn], own=mode==='local'||sessionStorage.getItem('ludo-player:'+room.id)===String(g.turn);
  const finished=g.status==='finished';
  panel.innerHTML='<div class="panel-kicker">'+icon('dice')+' '+(mode==='local'?'PASS & PLAY':'ONLINE GAME')+'</div>'+
  '<h2 class="turn">'+(finished?esc(g.players[g.winner].name)+' wins!':esc(current.name)+'’s turn')+'</h2>'+
- die(g.die)+'<p class="turn">'+(finished?'Well played!':g.phase==='move'?(own?'Tap a highlighted piece.':'Waiting for a piece to move.'):own?'Roll the die to play.':'Waiting for the other player.')+'</p>'+
+ die(g.die,!finished)+'<p class="turn">'+(finished?'Well played!':g.phase==='move'?(own?'Tap a highlighted piece.':'Waiting for a piece to move.'):own?'Roll the die to play.':'Waiting for the other player.')+'</p>'+
  (!finished&&g.phase==='roll'&&own?'<button class="primary" id="roll">Roll die</button>':'')+
  (!finished&&g.phase==='move'&&own?'<div class="piece-buttons">'+g.legal.map(k=>'<button class="secondary" data-move="'+k+'">Move piece '+(k+1)+'</button>').join('')+'</div>':'')+
  '<p class="notice">'+esc(g.message)+'</p><button class="quiet" id="readTurn">Read turn aloud</button><ul class="roster">'+g.players.map((p,i)=>'<li><span class="swatch" style="background:'+palette[p.color]+'"></span>'+esc(p.name)+' · '+p.pieces.filter(v=>v===56).length+'/4 home'+(!finished&&i===g.turn?' · Turn':'')+'</li>').join('')+'</ul>'+
@@ -263,7 +304,7 @@ function developmentConsole() {
   if(mode!=='room'){localWeights=next;status.textContent='Chances saved for pass and play.';return;}
   run(async()=>{
    const out=await request('/rooms/'+room.id+'/action',{secret,action:'devWeights',weights:next});
-   room=out.room;render();
+   setRoom(out.room);render();
    const message=$('#devStatus');if(message)message.textContent='Chances saved for this room.';
   });
  };
@@ -276,6 +317,7 @@ function render(){
  else if(mode==='room')roomPanel();
  else if(mode==='local')gamePanel(local);
  developmentConsole();
+ syncTurnClock();
 }
 board.addEventListener('click',e=>{const el=e.target.closest('[data-piece]');if(el&&(mode==='local'||(room?.game&&sessionStorage.getItem('ludo-player:'+room.id)===String(room.game.turn))))action('move',Number(el.dataset.piece));});
 board.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-piece]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
@@ -292,10 +334,12 @@ async function resume(){
  if(!inviteCode){render();return;}
  const stored=sessionStorage.getItem('ludo:'+inviteCode);
  if(!stored){render();return;}
- try{const out=await request('/rooms/'+inviteCode);room=out.room;secret=stored;mode='room';inviteCode='';connect();render();}
+ try{const out=await request('/rooms/'+inviteCode);setRoom(out.room);secret=stored;mode='room';inviteCode='';connect();render();}
  catch{sessionStorage.removeItem('ludo:'+inviteCode);render();}
 }
 resume();
 if('serviceWorker' in navigator && location.protocol==='https:') {
  navigator.serviceWorker.register('/sw.js').catch(()=>{});
 }
+setInterval(updateClock,100);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTurnClock();});

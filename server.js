@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {randomBytes, randomInt} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {newGame,roll,move} from './public/game.js';
+import {newGame,roll,move,skipTurn} from './public/game.js';
 import {FAIR_WEIGHTS,validWeights,pickWeighted} from './public/dice.js';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 const rooms=new Map();
@@ -12,13 +12,28 @@ const id=()=>randomBytes(5).toString('hex');
 const token=()=>randomBytes(24).toString('hex');
 const cleanName=v=>typeof v==='string'?v.trim().slice(0,24):'';
 function view(r) {
-  return {id:r.id,players:r.members.map(m=>({name:m.name})),game:r.game,updated:r.updated,
+  return {id:r.id,players:r.members.map(m=>({name:m.name})),game:r.game,updated:r.updated,revision:r.revision,serverNow:Date.now(),
     ...(devMode?{devWeights:r.devWeights}:{})};
 }
 function publish(r) {
-  r.updated=Date.now();
+  r.updated=Date.now();r.revision++;
   const msg='data: '+JSON.stringify(view(r))+'\n\n';
   for(const res of r.listeners) res.write(msg);
+}
+function scheduleTurn(r) {
+  clearTimeout(r.turnTimer);
+  if(!r.game||r.game.status!=='playing')return;
+  r.turnTimer=setTimeout(()=>{
+    if(!expireTurn(r))scheduleTurn(r);
+  },Math.max(1,r.game.deadline-Date.now()));
+  r.turnTimer.unref();
+}
+function expireTurn(r) {
+  if(!r.game||r.game.status!=='playing'||Date.now()<r.game.deadline)return false;
+  skipTurn(r.game);
+  publish(r);
+  scheduleTurn(r);
+  return true;
 }
 function reply(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -43,7 +58,7 @@ const server=http.createServer(async(req,res)=>{
         const b=await body(req), name=cleanName(b.name);
         if(!name) return reply(res,400,{error:'Please enter your name.'});
         const key=id(), secret=token();
-        const r={id:key,members:[{name,secret}],game:null,listeners:new Set(),updated:Date.now(),devWeights:[...FAIR_WEIGHTS]};
+        const r={id:key,members:[{name,secret}],game:null,listeners:new Set(),updated:Date.now(),revision:0,lastActivity:Date.now(),devWeights:[...FAIR_WEIGHTS]};
         rooms.set(key,r);return reply(res,201,{room:view(r),secret});
       }
       const match=url.pathname.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(events|join|action))?$/);
@@ -62,12 +77,13 @@ const server=http.createServer(async(req,res)=>{
         const b=await body(req), name=cleanName(b.name);
         if(!name) throw Error('Please enter your name.');
         if(r.game||r.members.length>=4) throw Error('This room is full or already playing.');
-        const secret=token();r.members.push({name,secret});publish(r);
+        const secret=token();r.members.push({name,secret});r.lastActivity=Date.now();publish(r);
         return reply(res,200,{room:view(r),secret});
       }
       if(op==='action'&&req.method==='POST') {
         const b=await body(req), index=r.members.findIndex(m=>m.secret===b.secret);
         if(index<0) throw Error('Please join this room first.');
+        if((b.action==='roll'||b.action==='move')&&expireTurn(r)) throw Error('The turn timed out.');
         if(b.action==='devWeights' && devMode) {
           if(index!==0) throw Error('Only the room host can change dice weights.');
           if(!validWeights(b.weights)) throw Error('Use six weights from 0 to 100, with at least one above zero.');
@@ -81,6 +97,8 @@ const server=http.createServer(async(req,res)=>{
           else if(b.action==='move') move(r.game,b.piece);
           else throw Error('Unknown action.');
         }
+        r.lastActivity=Date.now();
+        scheduleTurn(r);
         publish(r);return reply(res,200,{room:view(r)});
       }
       return reply(res,405,{error:'Action unavailable.'});
@@ -99,6 +117,8 @@ const server=http.createServer(async(req,res)=>{
   }
 });
 setInterval(()=>{
-  for(const [key,r] of rooms) if(Date.now()-r.updated>24*60*60*1000 && !r.listeners.size) rooms.delete(key);
+  for(const [key,r] of rooms) if(Date.now()-r.lastActivity>24*60*60*1000 && !r.listeners.size) {
+    clearTimeout(r.turnTimer);rooms.delete(key);
+  }
 },3600000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Ludo Together is listening on port '+(process.env.PORT||3000)));

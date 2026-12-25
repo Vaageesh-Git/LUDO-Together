@@ -74,3 +74,12 @@ dialog ol{padding-left:25px;line-height:1.55;font-size:17px}dialog li{margin:10p
 .weight-grid label{font-size:13px;font-weight:700}
 .weight-grid input{min-height:42px;margin-top:4px}
 .weight-grid small{display:block;color:var(--muted);margin-top:3px}
+.die-clock{display:grid;justify-items:center;gap:7px;margin:17px auto 18px}
+.die-ring{width:112px;height:112px;position:relative;display:grid;place-items:center}
+.die-ring>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.die-ring>svg circle{fill:none}
+.ring-track{stroke:#e3e6dc;stroke-width:3}
+.ring-progress{stroke:#38836a;stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .12s linear,stroke .2s}
+.ring-progress.urgent{stroke:#c36a34}
+.die-clock .die{position:relative;z-index:1;margin:0}
+.clock-label{font-size:13px;font-weight:750;color:#52685b;min-height:18px}

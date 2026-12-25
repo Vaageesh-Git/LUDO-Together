@@ -1,4 +1,8 @@
 export const COLORS = ['red','green','yellow','blue'];
+export const TURN_MS = 20000;
+function setDeadline(game) {
+  game.deadline=Date.now()+TURN_MS;
+}
 export const TRACK = [
   [1,6],[2,6],[3,6],[4,6],[5,6],
   [6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],
@@ -28,7 +32,7 @@ export function position(color, progress, piece) {
 }
 export function newGame(players) {
   return {players:players.map((p,i)=>({name:p.name,color:i,pieces:[-1,-1,-1,-1]})),
-    turn:0, phase:'roll', die:null, rollCount:0, legal:[], status:'playing', message:'Roll the die to begin.', winner:null};
+    turn:0, phase:'roll', die:null, rollCount:0, legal:[], status:'playing', message:'Roll the die to begin.', winner:null, deadline:Date.now()+TURN_MS};
 }
 export function legalMoves(game, die) {
   return game.players[game.turn].pieces.flatMap((p,i)=> (p === -1 ? die === 6 : p+die<=56) ? [i] : []);
@@ -36,6 +40,13 @@ export function legalMoves(game, die) {
 function next(game) {
   game.turn=(game.turn+1)%game.players.length;
   game.phase='roll'; game.legal=[];
+  setDeadline(game);
+}
+export function skipTurn(game) {
+  if(game.status!=='playing')return;
+  const name=game.players[game.turn].name;
+  next(game);
+  game.message=name+' ran out of time. Turn skipped.';
 }
 export function roll(game, die) {
   if(game.status!=='playing'||game.phase!=='roll'||!Number.isInteger(die)||die<1||die>6) throw Error('Cannot roll now.');
@@ -45,6 +56,7 @@ export function roll(game, die) {
     next(game);
   } else {
     game.phase='move';
+    setDeadline(game);
     game.message=game.players[game.turn].name+' rolled '+die+'. Choose a highlighted piece.';
   }
 }
@@ -66,10 +78,10 @@ export function move(game, piece) {
   }
   if(player.pieces.every(q=>q===56)) {
     game.status='finished'; game.winner=game.turn; game.phase='finished';
-    game.message=player.name+' wins!'; game.legal=[]; return;
+    game.message=player.name+' wins!'; game.legal=[]; game.deadline=null; return;
   }
   const bonus=game.die===6||captured||p===56;
   game.message=captured?player.name+' sent a piece home.':p===56?player.name+' reached home.':player.name+' moved a piece.';
   if(!bonus) next(game);
-  else {game.phase='roll';game.legal=[];game.message+=' Roll again!';}
+  else {game.phase='roll';game.legal=[];game.message+=' Roll again!';setDeadline(game);}
 }

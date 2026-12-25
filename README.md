@@ -68,7 +68,7 @@ The iOS app uses SwiftUI and WKWebView. The Android app uses Java and Android We
 
 Roll a 6 to bring a piece out. Choose a highlighted piece or its large move button. Landing on an opponent sends it back unless the square is safe. Rolling a 6, capturing, or reaching home gives another roll. An exact roll is needed to reach home. The first player to bring all four pieces home wins.
 
-The game supports two to four players. Pass and play works without an online room. After the web app has been opened over HTTPS, its installed web version can also load its saved app shell offline.
+The game supports two to four players. Each player has 20 seconds to roll and 20 seconds to move after rolling. If time runs out, the turn passes automatically. Pass and play uses the same timer without an online room. After the web app has been opened over HTTPS, its installed web version can also load its saved app shell offline.
 
 ## Project layout
 
