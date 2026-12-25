@@ -46,7 +46,7 @@ struct GameWebView: UIViewRepresentable {
     private var destination: URL {
         guard let room = incomingRoom, var parts = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return server }
         parts.path = "/"
-        parts.queryItems = [URLQueryItem(name: "room", value: room)]
+        parts.queryItems = [URLQueryItem(name: "room", value: room), URLQueryItem(name: "join", value: "1")]
         return parts.url ?? server
     }
     func makeCoordinator() -> Coordinator { Coordinator(server: server, failed: $failed, revision: linkRevision) }
@@ -90,7 +90,9 @@ struct GameWebView: UIViewRepresentable {
         }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let value = message.body as? String,
-                  let url = URL(string: value), url.scheme == "ludotogether", url.host == "join",
+                  let url = URL(string: value),
+                  (url.scheme == "ludotogether" && url.host == "join") ||
+                    (url.scheme == server.scheme && url.host == server.host),
                   let room = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "room" })?.value,
                   room.range(of: "^[a-f0-9]{10}$", options: .regularExpression) != nil,
                   let web = web, let controller = web.window?.rootViewController else { return }

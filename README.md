@@ -66,7 +66,7 @@ Open the `android` folder in Android Studio. Install the Android SDK 35 and use 
 
 The iOS app uses SwiftUI and WKWebView. The Android app uses Java and Android WebView. Both load the responsive HTML, CSS and JavaScript game and provide the device share sheet. The project does not use React Native. Configure the public URL before making release builds. The configuration command updates both native projects.
 
-The installed apps share `ludotogether://join?room=...` invitations. Tapping one in a compatible messaging app opens Ludo Together. Some messaging apps do not make custom links clickable. In that case, enter the room code in the app. Browser invitations use the website URL.
+Invitations use the website URL with the room code included. On a phone, open the link and tap **Open in Ludo Together** to join in the installed app. Browser joining and manual room codes remain available. After a game ends, players stay in the room and the host can select **Play again**.
 
 ## Game rules
 

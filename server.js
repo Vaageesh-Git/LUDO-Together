@@ -12,7 +12,7 @@ const id=()=>randomBytes(5).toString('hex');
 const token=()=>randomBytes(24).toString('hex');
 const cleanName=v=>typeof v==='string'?v.trim().slice(0,24):'';
 function view(r) {
-  return {id:r.id,players:r.members.map(m=>({name:m.name,color:m.color})),hostColor:r.hostColor,
+  return {id:r.id,players:r.members.map(m=>({name:m.name,color:m.color})),hostColor:r.hostColor,round:r.round,
     notice:r.notice,game:r.game,updated:r.updated,revision:r.revision,serverNow:Date.now(),
     ...(devMode?{devWeights:r.devWeights}:{})};
 }
@@ -75,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
         const b=await body(req), name=cleanName(b.name);
         if(!name) return reply(res,400,{error:'Please enter your name.'});
         const key=id(), secret=token();
-        const r={id:key,members:[{name,secret,color:0,lastSeen:Date.now()}],hostColor:0,notice:null,game:null,listeners:new Set(),updated:Date.now(),revision:0,lastActivity:Date.now(),devWeights:[...FAIR_WEIGHTS]};
+        const r={id:key,members:[{name,secret,color:0,lastSeen:Date.now()}],hostColor:0,round:0,notice:null,game:null,listeners:new Set(),updated:Date.now(),revision:0,lastActivity:Date.now(),devWeights:[...FAIR_WEIGHTS]};
         rooms.set(key,r);return reply(res,201,{room:view(r),secret,color:0});
       }
       const match=url.pathname.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(events|join|action|presence))?$/);
@@ -95,7 +95,7 @@ const server=http.createServer(async(req,res)=>{
       if(op==='join'&&req.method==='POST') {
         const b=await body(req), name=cleanName(b.name);
         if(!name) throw Error('Please enter your name.');
-        if(r.game||r.members.length>=4) throw Error('This room is full or already playing.');
+        if(r.game?.status==='playing'||r.members.length>=4) throw Error('This room is full or already playing.');
         const secret=token();
         const available=[0,1,2,3].filter(c=>!r.members.some(m=>m.color===c));
         const color=r.members.length===1?(r.members[0].color+2)%4:
@@ -124,12 +124,14 @@ const server=http.createServer(async(req,res)=>{
           if(!validWeights(b.weights)) throw Error('Use six weights from 0 to 100, with at least one above zero.');
           r.devWeights=[...b.weights];
         } else if(b.action==='start') {
-          if(member.color!==r.hostColor||r.game||r.members.length<2) throw Error('The host can start when at least two people join.');
+          if(member.color!==r.hostColor||r.game?.status==='playing'||r.members.length<2) throw Error('The host can start when at least two people join.');
           if(r.members.length===2) {
             r.members[1].color=(r.members[0].color+2)%4;
             r.hostColor=r.members.find(m=>m.secret===b.secret).color;
           }
           r.game=newGame(r.members);
+          r.round++;
+          r.notice=null;
         } else {
           if(!r.game||r.game.status!=='playing'||r.game.players[r.game.turn].color!==member.color) throw Error('Please wait for your turn.');
           if(b.action==='roll') roll(r.game,pickWeighted(r.devWeights,limit=>randomInt(limit)));

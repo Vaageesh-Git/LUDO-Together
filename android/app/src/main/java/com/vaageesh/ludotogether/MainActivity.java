@@ -24,7 +24,8 @@ public class MainActivity extends Activity {
         if (link == null || !"ludotogether".equals(link.getScheme()) || !"join".equals(link.getHost())) return server;
         String room = link.getQueryParameter("room");
         if (room == null || !room.matches("[a-f0-9]{10}")) return server;
-        return server.buildUpon().path("/").clearQuery().appendQueryParameter("room", room).build();
+        return server.buildUpon().path("/").clearQuery().appendQueryParameter("room", room)
+            .appendQueryParameter("join", "1").build();
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -90,7 +91,8 @@ public class MainActivity extends Activity {
     public class ShareBridge {
         @JavascriptInterface public void share(String value) {
             Uri uri = Uri.parse(value);
-            if (!"ludotogether".equals(uri.getScheme()) || !"join".equals(uri.getHost())) return;
+            boolean appLink = "ludotogether".equals(uri.getScheme()) && "join".equals(uri.getHost());
+            if (!appLink && !sameServer(uri)) return;
             String room = uri.getQueryParameter("room");
             if (room == null || !room.matches("[a-f0-9]{10}")) return;
             runOnUiThread(() -> {

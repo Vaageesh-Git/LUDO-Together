@@ -22,6 +22,7 @@ const icon=(name)=> {
  return '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
 };
 let mode='home', room=null, secret='', local=null, source=null, busy=false, error='', inviteCode=new URLSearchParams(location.search).get('room')||'', savedName=localStorage.getItem('ludo:name')||'';
+let autoJoin=new URLSearchParams(location.search).get('join')==='1';
 const devConsoleEnabled=window.LUDO_DEV&&new URLSearchParams(location.search).get('dev')==='1';
 function pageQuery(roomId) {
  const query=new URLSearchParams();
@@ -66,7 +67,7 @@ function connectionStatus(connected) {
 }
 function setRoom(r) {
  if(room?.id===r.id && room.revision>r.revision)return;
- const started=room?.id===r.id&&!room.game&&!!r.game;
+ const started=room?.id===r.id&&r.round>room.round;
  if(pendingMove&&pendingMove.roomId===r.id&&r.revision>pendingMove.revision)pendingMove=null;
  room=r;clockOffset=Date.now()-r.serverNow;
  connectionStatus(true);
@@ -125,7 +126,7 @@ function renderBoard() {
  const angle=[-90,180,90,0][viewColor]??0;
  board.innerHTML='<g transform="rotate('+angle+' 75 75)">'+s+'</g>';
  board.setAttribute('aria-label',viewColor===null?'Ludo game board':'Ludo board, '+COLORS[viewColor]+' home at bottom left');
- updateMotion(board,mode==='local'?'local-'+localGameId:mode==='room'&&room?.game?'room-'+room.id:'preview',targets);
+ updateMotion(board,mode==='local'?'local-'+localGameId:mode==='room'&&room?.game?'room-'+room.id+'-'+room.round:'preview',targets);
  $('#boardStatus').textContent=g?(g.status!=='playing'?'Game complete':g.players[g.turn].name+'’s turn'):mode==='room'?'Room lobby':'Board ready';
  document.body.classList.toggle('playing',!!g);
  document.body.dataset.screen=g?'playing':mode;
@@ -141,11 +142,15 @@ function home() {
  history.replaceState({},'',pageQuery());
  render();
 }
+function canOfferApp(){return !window.LudoNative&&!window.webkit?.messageHandlers?.share&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);}
+function openInviteInApp(){if(inviteCode)location.href='ludotogether://join?room='+inviteCode;}
 function loginPanel() {
  panel.innerHTML='<div class="panel-kicker">'+icon('people')+' YOUR PROFILE</div><h2>'+(savedName?'Welcome back':'Your player name')+'</h2>'+
+ (inviteCode&&canOfferApp()?'<button class="primary" id="openApp">Open in Ludo Together</button>':'')+
  '<p>Your name is saved on this device for the next game.</p><form id="profileForm">'+
  '<label class="field" for="profileName">Player name</label><input id="profileName" maxlength="24" autocomplete="given-name" placeholder="Enter your name" value="'+esc(savedName)+'" required>'+
  '<button class="primary" type="submit">Continue</button></form><p id="error" class="error" hidden></p>'+credit;
+ if($('#openApp'))$('#openApp').onclick=openInviteInApp;
  if(savedName) {
   const cancel=document.createElement('button');cancel.className='quiet';cancel.textContent='Cancel';
   cancel.onclick=()=>{mode='home';error='';render();};panel.append(cancel);
@@ -155,13 +160,15 @@ function loginPanel() {
   const name=$('#profileName').value.trim();
   if(!name){error='Please enter your name.';showError();return;}
   savedName=name;localStorage.setItem('ludo:name',name);error='';mode='home';render();
+  if(autoJoin&&inviteCode){autoJoin=false;joinRoom(inviteCode);}
  };
  showError();
 }
 function homePanel(){
  panel.innerHTML='<div class="panel-kicker">'+icon('people')+' ONLINE PLAY</div><h2>'+(inviteCode?'Join your family':'Start a game')+'</h2><p>Playing as <strong>'+esc(savedName)+'</strong> <button class="text-button" id="editName" type="button">Change name</button></p><p>'+(inviteCode?'Join the shared room.':'Create a room and invite your family, or join a game with a room code.')+'</p>'+
  '<form id="homeForm">'+
- (inviteCode?'<button class="primary" type="submit">'+icon('link')+' Join room</button><button class="quiet" type="button" id="clearInvite">Back to home</button>':
+ (inviteCode? (canOfferApp()?'<button class="primary" type="button" id="openApp">Open in Ludo Together</button><button class="secondary" type="submit">Join in browser</button>':'<button class="primary" type="submit">'+icon('link')+' Join room</button>')+
+ '<button class="quiet" type="button" id="clearInvite">Back to home</button>':
  '<button class="primary" type="submit">'+icon('people')+' Create room</button><div class="divider">OR JOIN A ROOM</div><label class="field" for="code" style="margin-top:9px">Room code</label><input id="code" placeholder="Enter room code or link" autocomplete="off"><button class="secondary" id="join" type="button">'+icon('link')+' Join room</button><button class="quiet" id="localBtn" type="button">Play on this device →</button>')+
  '<p id="error" class="error" hidden></p></form>'+credit;
  $('#homeForm').onsubmit=e=>{e.preventDefault();inviteCode?joinRoom(inviteCode):createRoom();};
@@ -175,6 +182,7 @@ function homePanel(){
  };
  if($('#localBtn')) $('#localBtn').onclick=()=>{mode='setup';error='';render();};
  if($('#clearInvite')) $('#clearInvite').onclick=()=>{inviteCode='';home();};
+ if($('#openApp')) $('#openApp').onclick=openInviteInApp;
  showError();
 }
 async function request(path,data) {
@@ -199,7 +207,7 @@ async function run(fn) {
 function createRoom(){run(async()=>{
  const out=await request('/rooms',{name:savedName}); enter(out);
 });}
-function joinRoom(code){run(async()=>{
+function joinRoom(code){return run(async()=>{
  const stored=localStorage.getItem('ludo:'+code);
  if(stored){
   try{await restoreRoom(code,stored);return;}
@@ -293,8 +301,6 @@ async function pollRoom() {
  } catch {if(mode==='room'&&room?.id===id)connectionStatus(false);} finally {clearTimeout(timeout);pollInFlight=false;}
 }
 function inviteUrl(){
- if(window.LudoNative||window.webkit?.messageHandlers?.share)
-  return 'ludotogether://join?room='+room.id;
  const base=(window.LUDO_SERVER||location.origin).replace(/\/$/,'');
  return base+'/?room='+room.id;
 }
@@ -306,7 +312,9 @@ async function share(){
   if(navigator.share){await navigator.share({title:'Ludo Together',text:'Join our Ludo game!',url});return;}
   if(navigator.clipboard){await navigator.clipboard.writeText(url);$('#shareBtn').textContent='Link copied ✓';return;}
  }catch(e){if(e.name==='AbortError')return;}
- const input=$('#inviteLink');input.focus();input.select();$('#shareBtn').textContent='Select and copy link';
+ const input=$('#inviteLink');
+ if(input){input.focus();input.select();$('#shareBtn').textContent='Select and copy link';}
+ else window.prompt('Copy this invitation',url);
 }
 function roomPanel(){
  if(room.game){gamePanel(room.game);return;}
@@ -417,17 +425,22 @@ function gamePanel(g){
  '<h2 class="turn">'+(ended?'Game ended':finished?esc(g.players[g.winner].name)+' wins!':esc(current.name)+'’s turn')+'</h2>'+
  die(g.die,!finished)+'<p class="turn">'+(ended?'Too few players remain.':finished?'Well played!':g.phase==='move'?(own?'Tap a highlighted piece on the board.':'Waiting for a piece to move.'):own?'Roll the die to play.':'Waiting for the other player.')+'</p>'+
  (!finished&&g.phase==='roll'&&own?'<button class="primary" id="roll">Roll die</button>':'')+
- '<div class="turn-notices">'+(!finished?departureNotice():'')+'<p class="notice">'+esc(g.message)+'</p></div><ul class="roster">'+g.players.map((p,i)=>'<li><span class="swatch" style="background:'+palette[p.color]+'"></span>'+esc(p.name)+' · '+p.pieces.filter(v=>v===56).length+'/4 home'+(!finished&&i===g.turn?' · Turn':'')+'</li>').join('')+'</ul>'+
+ '<div class="turn-notices">'+(!finished?departureNotice():'')+'<p class="notice">'+esc(g.message)+'</p></div>'+(!(finished&&mode==='room')?'<ul class="roster">'+g.players.map((p,i)=>'<li><span class="swatch" style="background:'+palette[p.color]+'"></span>'+esc(p.name)+' · '+p.pieces.filter(v=>v===56).length+'/4 home'+(!finished&&i===g.turn?' · Turn':'')+'</li>').join('')+'</ul>':'')+
  (finished&&mode==='local'?'<button class="primary" id="again">Play again</button>':'')+
+ (finished&&mode==='room'?'<div class="rematch-actions"><p>Ready for the next game</p><ul class="roster">'+room.players.map(p=>'<li><span class="swatch" style="background:'+palette[p.color]+'"></span>'+esc(p.name)+'</li>').join('')+'</ul>'+
+ (isRoomHost()?'<button class="primary" id="rematch" '+(room.players.length<2?'disabled':'')+'>Play again</button>':'<p class="notice">Waiting for the host to start the next game.</p>')+
+ '<button class="secondary" id="shareBtn">Invite players</button></div>':'')+
  '<div class="game-actions"><button class="quiet" id="readTurn">Read turn aloud</button><button class="quiet" id="showPlayers">Players</button><button class="quiet" id="leave">'+(mode==='room'?'Leave game':'Back to home')+'</button></div><p id="error" class="error" hidden></p>'+credit;
  if($('#roll'))$('#roll').onclick=()=>action('roll');
  $('#readTurn').onclick=()=>speak(ended?g.message:(finished?g.players[g.winner].name+' wins.':current.name+'’s turn. ')+(g.phase==='roll'?'Roll the die.':g.message));
  $('#showPlayers').onclick=()=>{
-  $('#playersList').replaceChildren(panel.querySelector('.roster').cloneNode(true));
+  $('#playersList').replaceChildren((finished&&mode==='room'?panel.querySelector('.rematch-actions .roster'):panel.querySelector('.roster')).cloneNode(true));
   $('#playersDialog').showModal();
  };
  $('#leave').onclick=leaveRoom;
  if($('#again'))$('#again').onclick=()=>{local=newGame(local.players);localGameId++;render();};
+ if($('#rematch'))$('#rematch').onclick=()=>action('start');
+ if($('#shareBtn'))$('#shareBtn').onclick=share;
  animateDie(g);
  showError();
 }
@@ -543,6 +556,9 @@ async function resume() {
     mode='reconnect';error='Could not reach the game server yet.';render();return;
    }
   }
+ }
+ if(autoJoin&&inviteCode&&savedName) {
+  autoJoin=false;mode='home';render();await joinRoom(inviteCode);return;
  }
  mode=savedName?'home':'login';render();
 }

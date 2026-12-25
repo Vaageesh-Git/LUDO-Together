@@ -170,6 +170,10 @@ dialog ol{padding-left:25px;line-height:1.55;font-size:17px}dialog li{margin:10p
   .playing .panel > #roll,.playing .panel > #again {
     grid-column:2;grid-row:3;margin:0;
   }
+  .playing .rematch-actions {grid-column:2;grid-row:3;display:flex;gap:3px;flex-wrap:wrap;min-width:0}
+  .playing .rematch-actions > p:not(.notice),.playing .rematch-actions .roster {display:none}
+  .playing .rematch-actions button {width:auto;flex:1;min-height:30px;padding:4px 6px;margin:0;font-size:12px}
+  .playing .rematch-actions .notice {font-size:12px;margin:0;padding:3px}
   .playing .turn-notices {grid-column:1 / -1;grid-row:4}
   .playing .turn-notices .notice {
     font-size:12px;line-height:1.2;padding:5px 7px;margin:1px 0!important;
