@@ -31,8 +31,26 @@ export function position(color, progress, piece) {
   return TRACK[(color*13+progress)%52].map(v=>v+0.5);
 }
 export function newGame(players) {
-  return {players:players.map((p,i)=>({name:p.name,color:i,pieces:[-1,-1,-1,-1]})),
+  return {players:players.map((p,i)=>({name:p.name,color:p.color??i,pieces:[-1,-1,-1,-1]})),
     turn:0, phase:'roll', die:null, rollCount:0, legal:[], status:'playing', message:'Roll the die to begin.', winner:null, deadline:Date.now()+TURN_MS};
+}
+export function removePlayer(game,color) {
+  if(!game||game.status!=='playing')return;
+  const index=game.players.findIndex(p=>p.color===color);
+  if(index<0)return;
+  const name=game.players[index].name, wasTurn=index===game.turn;
+  game.players.splice(index,1);
+  if(game.players.length<2) {
+    game.status='ended';game.phase='finished';game.turn=0;
+    game.legal=[];game.deadline=null;game.winner=null;
+    game.message=name+' left. The game ended because only one player remains.';
+    return;
+  }
+  if(wasTurn) {
+    game.turn=index%game.players.length;game.phase='roll';game.legal=[];game.die=null;
+    game.message=name+' left. '+game.players[game.turn].name+' can roll now.';
+    setDeadline(game);
+  } else if(index<game.turn)game.turn--;
 }
 export function legalMoves(game, die) {
   return game.players[game.turn].pieces.flatMap((p,i)=> (p === -1 ? die === 6 : p+die<=56) ? [i] : []);

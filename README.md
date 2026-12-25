@@ -32,7 +32,9 @@ The first build needs Java 17, Android SDK 35 and an internet connection to down
 
 ## Development dice console
 
-Run `npm run dev` and open the game. Expand **Development dice console** to set the relative weight of each face from 0 to 100. The percentages update as you edit. Select a quick preset to give one number a 100% chance or restore equal chances. Select **Save chances** to apply the settings.
+Run `npm run dev` and open `http://localhost:3000/?dev=1` in your browser. Expand **Development dice console** to set the relative weight of each face from 0 to 100. The percentages update as you edit. Select a quick preset to give one number a 100% chance or restore equal chances. Select **Save chances** to apply the settings.
+
+The console requires both the development server and the `dev=1` URL parameter. Normal app links and the Android app open without that parameter.
 
 In pass and play, the settings apply on that device. In an online room, the host can change the weights for the room and every player receives the same server generated roll. The console is available only when the server is started in development mode with `npm run dev`. The normal `npm start` command uses equal chances.
 
@@ -69,6 +71,10 @@ The iOS app uses SwiftUI and WKWebView. The Android app uses Java and Android We
 Roll a 6 to bring a piece out. Choose a highlighted piece or its large move button. Landing on an opponent sends it back unless the square is safe. Rolling a 6, capturing, or reaching home gives another roll. An exact roll is needed to reach home. The first player to bring all four pieces home wins.
 
 The game supports two to four players. Each player has 20 seconds to roll and 20 seconds to move after rolling. If time runs out, the turn passes automatically. Pass and play uses the same timer without an online room. After the web app has been opened over HTTPS, its installed web version can also load its saved app shell offline.
+
+In an online game, leaving removes the player's pieces. The remaining players continue if at least two are still playing. With one player left, the game ends and displays a notice. A player who stops responding is removed after about 20 seconds during a game.
+
+The first visit asks for a player name and saves it on the device. The app also saves the room seat on that device. Opening the same room link or reopening the app restores the current board while the server still holds the seat. If the seat has expired or the server has restarted, that seat cannot be restored.
 
 ## Project layout
 

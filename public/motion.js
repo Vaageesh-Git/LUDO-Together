@@ -45,7 +45,7 @@ export function updateMotion(board,gameKey,pieces) {
       points.push({x:p.x,y:p.y});
       const distance=Math.max(1,p.progress-old.progress);
       animations.set(key,{points,start:now,scale:p.scale,
-        duration:p.progress<old.progress?420:Math.min(1100,Math.max(220,distance*155))});
+        duration:p.progress<old.progress?300:Math.min(650,Math.max(150,distance*90))});
     } else if(active) {
       active.scale=p.scale;
       active.points[active.points.length-1]={x:p.x,y:p.y};
